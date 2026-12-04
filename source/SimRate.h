@@ -13,17 +13,16 @@ namespace SimRate {
     // Verified from IDA: Engine timestep addresses (sub_6612B0, sub_6660E0, sub_65C780)
 
     // Engine addresses verified for speed.exe v1.3
-    constexpr uintptr_t ADDR_FLT_8970F0        = 0x008970F0; // Static float constant in .rdata (default 0.016666668f)
-    constexpr uintptr_t ADDR_REALTIMESTEP_PTR  = 0x006612EC; // PrepareRealTimestep: pointer operand to flt_8970F0
-    constexpr uintptr_t ADDR_INIT_TIMESTEP     = 0x00666100; // InitializeEverything: immediate float push for Scheduler::Init
-    constexpr uintptr_t ADDR_WORLD_TIMESTEP    = 0x00903290; // World_Service: float global initial timestep state
-    constexpr uintptr_t ADDR_DEBUG_TIME_PTR1   = 0x0065C78F; // GetDebugRealTime: first pointer operand to flt_8970F0
-    constexpr uintptr_t ADDR_DEBUG_TIME_PTR2   = 0x0065C7D9; // GetDebugRealTime: second pointer operand to flt_8970F0
+    constexpr uintptr_t ADDR_REALTIMESTEP_PTR = 0x006612EC; // PrepareRealTimestep: pointer operand to flt_8970F0
+    constexpr uintptr_t ADDR_INIT_TIMESTEP = 0x00666100; // InitializeEverything: immediate float push for Scheduler::Init
+    constexpr uintptr_t ADDR_WORLD_TIMESTEP = 0x00903290; // World_Service: float global initial timestep state
+    constexpr uintptr_t ADDR_DEBUG_TIME_PTR1 = 0x0065C78F; // GetDebugRealTime: first pointer operand to flt_8970F0
+    constexpr uintptr_t ADDR_DEBUG_TIME_PTR2 = 0x0065C7D9; // GetDebugRealTime: second pointer operand to flt_8970F0
 
     // FE Garage 60 FPS Cap addresses
-    constexpr uintptr_t ADDR_MAIN_ANIMATE_CALL        = 0x00663E07; // MainLoop - call Main_AnimateFrame__Ff (E8 74 68 FE FF)
-    constexpr uintptr_t ADDR_FUNC_MAIN_ANIMATE_FRAME  = 0x0064A680; // Main_AnimateFrame(float simDelta)
-    constexpr uintptr_t ADDR_GAMEFLOW_MANAGER         = 0x00925E90; // TheGameFlowManager (3 = Garage / Safehouse / Shop, 6 = Freeroam / Racing)
+    constexpr uintptr_t ADDR_MAIN_ANIMATE_CALL = 0x00663E07; // MainLoop - call Main_AnimateFrame__Ff (E8 74 68 FE FF)
+    constexpr uintptr_t ADDR_FUNC_MAIN_ANIMATE_FRAME = 0x0064A680; // Main_AnimateFrame(float simDelta)
+    constexpr uintptr_t ADDR_GAMEFLOW_MANAGER = 0x00925E90; // TheGameFlowManager (3 = Garage / Safehouse / Shop, 6 = Freeroam / Racing)
 
     inline uint8_t s_OrigMainAnimateCallBytes[5] = { 0xE8, 0x74, 0x68, 0xFE, 0xFF };
     inline bool s_GarageCapHooked = false;
@@ -112,9 +111,11 @@ namespace SimRate {
         float targetHz = 200.0f;
         if (configRate == 1) {
             targetHz = static_cast<float>(GetDesktopRefreshRate());
-        } else if (configRate == 2) {
+        }
+        else if (configRate == 2) {
             targetHz = 200.0f;
-        } else if (configRate > 2) {
+        }
+        else if (configRate > 2) {
             targetHz = static_cast<float>(configRate);
         }
 
@@ -126,19 +127,16 @@ namespace SimRate {
 
         s_SimRateEnabled = true;
 
-        // 1. Overwrite static float in .rdata so all default references pick up target Hz
-        MemoryTools::Write<float>(ADDR_FLT_8970F0, s_SimFrameTime);
-
-        // 2. PrepareRealTimestep (0x00661280): redirect pointer operand to our stable FrameTime
+        // 1. PrepareRealTimestep (0x00661280): redirect pointer operand to our stable FrameTime
         MemoryTools::Write<const float*>(ADDR_REALTIMESTEP_PTR, &s_SimFrameTime);
 
-        // 3. InitializeEverything (0x00665FC0): patch immediate float argument for Scheduler::Init
+        // 2. InitializeEverything (0x00665FC0): patch immediate float argument for Scheduler::Init
         MemoryTools::Write<float>(ADDR_INIT_TIMESTEP, s_SimFrameTime);
 
-        // 4. World_Service (0x0075AAD0): patch initial timestep state in .data
+        // 3. World_Service (0x0075AAD0): patch initial timestep state in .data
         MemoryTools::Write<float>(ADDR_WORLD_TIMESTEP, s_SimFrameTime);
 
-        // 5. GetDebugRealTime (0x0065C770): redirect pointer operands to our stable FrameTime
+        // 4. GetDebugRealTime (0x0065C770): redirect pointer operands to our stable FrameTime
         MemoryTools::Write<const float*>(ADDR_DEBUG_TIME_PTR1, &s_SimFrameTime);
         MemoryTools::Write<const float*>(ADDR_DEBUG_TIME_PTR2, &s_SimFrameTime);
     }
