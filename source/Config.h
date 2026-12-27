@@ -15,8 +15,9 @@ struct Settings {
     // GRAPHICS
     int MotionBlur = 1; // 0 = Off, 1 = On
     int GPUVendor = 1;  // 0 = Off, 1 = Nvidia (0x10DE), 2 = AMD (0x1002), 3 = Intel (0x8086)
-    int SimRate = 1;       // 0 = Off | 1 = Dynamic (Matches monitor refresh rate, Default) | 2 = Fixed 200Hz | > 2 = Custom Hz
-    int LockGarageFPS = 1; // 0 = Off | 1 = Lock FE Garage / Safehouse to 60 FPS (Default)
+    int SimRate = 1;        // 0 = Off | 1 = Dynamic (Matches monitor refresh rate, Default) | 2 = Fixed 200Hz | > 2 = Custom Hz
+    int UnlockFPS = 1;      // 0 = Off | 1 = On (Requires SimRate = 0)
+    int LockGarageFPS = 1;  // 0 = Off | 1 = Lock FE Garage / Safehouse to 60 FPS (Default)
 
     // HUD
     int FixHUD = 1;
@@ -99,6 +100,7 @@ struct Settings {
         if (SimRate == -1) {
             SimRate = GetPrivateProfileIntA("MISC", "SimRate", 1, iniStr.c_str());
         }
+        UnlockFPS = GetPrivateProfileIntA("GRAPHICS", "UnlockFPS", 1, iniStr.c_str());
         LockGarageFPS = GetPrivateProfileIntA("GRAPHICS", "LockGarageFPS", -1, iniStr.c_str());
         if (LockGarageFPS == -1) {
             LockGarageFPS = GetPrivateProfileIntA("GRAPHICS", "LockGarage60FPS", -1, iniStr.c_str());

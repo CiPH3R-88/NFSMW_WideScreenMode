@@ -10,6 +10,7 @@
 #include "UserSettings.h"
 #include "Motionblur.h"
 #include "SimRate.h"
+#include "UnlockFPS.h"
 #include "Shadowfix.h"
 #include "HighSpecAudio.h"
 
@@ -63,6 +64,9 @@ static void InitializeMod() {
     // Applies 60 FPS lock to FE Garage (gameflow == 3) if enabled, and configures SimRate if enabled.
     SimRate::Init(g_Config.SimRate != 0, g_Config.SimRate, g_Config.LockGarageFPS != 0);
 
+    // 8b. UnlockFPS (Active only when SimRate = 0)
+    UnlockFPS::Init(g_Config.UnlockFPS != 0, g_Config.SimRate);
+
     // 9. GPU Vendor Override & Dynamic Shadows System
     ShadowFix::ApplyGPUVendor(g_Config.GPUVendor);
     ShadowFix::Init(
@@ -89,6 +93,7 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved) {
             InitializeMod();
         }
     } else if (fdwReason == DLL_PROCESS_DETACH) {
+        UnlockFPS::Shutdown();
         SimRate::Shutdown();
     }
     return TRUE;
