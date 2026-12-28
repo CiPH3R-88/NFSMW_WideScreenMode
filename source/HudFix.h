@@ -6,6 +6,7 @@
 #include "Resolution.h"
 #include "Config.h"
 #include <cmath>
+#include <string>
 #include <unordered_map>
 
 namespace HudFix {
@@ -126,7 +127,14 @@ namespace HudFix {
         inline QueuePackageMessageFn s_OriginalQueuePackageMessage = nullptr;
         inline SetWideScreenModeFn   s_OriginalSetWideScreenMode   = nullptr;
 
-        inline std::unordered_map<void*, std::pair<float, float>> s_OriginalCenters;
+        struct CachedGroupCenter {
+            unsigned int groupHash;
+            float origX;
+            float origY;
+            float appliedDelta;
+        };
+        inline std::unordered_map<void*, CachedGroupCenter> s_OriginalCenters;
+        inline std::string s_LastHudPackageName;
 
         struct MinimapOriginalPositions {
             float localX;
@@ -137,7 +145,7 @@ namespace HudFix {
 
         // Moves FEng HUD groups to the widescreen screen borders
         inline void ApplyGroupOffset(const char* packageName) {
-            if (!packageName) return;
+            if (!packageName || !packageName[0]) return;
 
             constexpr unsigned int LEFT_GROUP  = 0x1603009E; // Minimap group
             constexpr unsigned int RIGHT_GROUP = 0x5D0101F1; // Tachometer / Speedometer group
@@ -145,19 +153,31 @@ namespace HudFix {
             void* left  = FEngFindObject(packageName, LEFT_GROUP);
             void* right = FEngFindObject(packageName, RIGHT_GROUP);
 
-            auto move = [](void* object, float delta) {
+            auto move = [](void* object, unsigned int groupHash, float delta) {
                 if (!object) return;
+
+                float curX = 0.0f, curY = 0.0f;
+                FEngGetCenter(object, &curX, &curY);
+
                 auto it = s_OriginalCenters.find(object);
-                if (it == s_OriginalCenters.end()) {
-                    float x = 0.0f, y = 0.0f;
-                    FEngGetCenter(object, &x, &y);
-                    it = s_OriginalCenters.emplace(object, std::make_pair(x, y)).first;
+                if (it == s_OriginalCenters.end() ||
+                    it->second.groupHash != groupHash ||
+                    std::fabs(curX - (it->second.origX + it->second.appliedDelta)) > 1.0f) {
+                    s_OriginalCenters[object] = { groupHash, curX, curY, delta };
+                    it = s_OriginalCenters.find(object);
+                } else {
+                    it->second.appliedDelta = delta;
                 }
-                FEngSetCenter(object, it->second.first + delta, it->second.second);
+
+                const float targetX = it->second.origX + delta;
+                const float targetY = it->second.origY;
+                if (std::fabs(curX - targetX) > 0.01f || std::fabs(curY - targetY) > 0.01f) {
+                    FEngSetCenter(object, targetX, targetY);
+                }
             };
 
-            move(left, -s_WideScreenHUDOffset);
-            move(right, s_WideScreenHUDOffset);
+            move(left, LEFT_GROUP, -s_WideScreenHUDOffset);
+            move(right, RIGHT_GROUP, s_WideScreenHUDOffset);
         }
 
         inline void __fastcall QueuePackageMessageHook(void* instance, void* edx,
@@ -165,11 +185,17 @@ namespace HudFix {
             if (s_OriginalQueuePackageMessage) {
                 s_OriginalQueuePackageMessage(instance, edx, messageHash, packageName, a4);
             }
+            if (packageName && packageName[0]) {
+                s_LastHudPackageName = packageName;
+            }
             ApplyGroupOffset(packageName);
         }
 
         inline char __fastcall SetWideScreenModeHook(void* instance, void* edx) {
             char result = s_OriginalSetWideScreenMode ? s_OriginalSetWideScreenMode(instance) : 0;
+            if (!s_LastHudPackageName.empty()) {
+                ApplyGroupOffset(s_LastHudPackageName.c_str());
+            }
             return result;
         }
 

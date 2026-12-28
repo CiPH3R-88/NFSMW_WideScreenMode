@@ -84,32 +84,40 @@ namespace Resolution {
     inline void __cdecl ResetDeviceHook();
     inline void __cdecl Hook_sub_6DB0D0() { ResetDeviceHook(); }
 
+    inline void ComputeWindowSizeForMode(int width, int height, int& outWinW, int& outWinH) {
+        int deskW = GetSystemMetrics(SM_CXSCREEN);
+        int deskH = GetSystemMetrics(SM_CYSCREEN);
+
+        outWinW = (width > 0) ? width : g_CurrentWidth;
+        outWinH = (height > 0) ? height : g_CurrentHeight;
+
+        if (g_WindowMode == 4) { // Borderless Fullscreen (maintains aspect ratio)
+            float aspect = static_cast<float>(outWinW) / static_cast<float>(outWinH);
+            float deskAspect = static_cast<float>(deskW) / static_cast<float>(deskH);
+            if (aspect >= deskAspect) {
+                outWinW = deskW;
+                outWinH = static_cast<int>(deskW / aspect);
+            } else {
+                outWinH = deskH;
+                outWinW = static_cast<int>(deskH * aspect);
+            }
+        } else if (g_WindowMode == 5) { // Borderless Fullscreen Stretched (fills screen)
+            outWinW = deskW;
+            outWinH = deskH;
+        }
+    }
+
     inline void ApplyWindowStyleAndPosition(HWND hWnd, int width, int height) {
         if (!hWnd) return;
 
         int deskW = GetSystemMetrics(SM_CXSCREEN);
         int deskH = GetSystemMetrics(SM_CYSCREEN);
 
-        int winW = (width > 0) ? width : g_CurrentWidth;
-        int winH = (height > 0) ? height : g_CurrentHeight;
+        int winW = 0, winH = 0;
+        ComputeWindowSizeForMode(width, height, winW, winH);
 
-        if (g_WindowMode == 4) { // Borderless Fullscreen (maintains aspect ratio)
-            float aspect = static_cast<float>(width) / static_cast<float>(height);
-            float deskAspect = static_cast<float>(deskW) / static_cast<float>(deskH);
-            if (aspect >= deskAspect) {
-                winW = deskW;
-                winH = static_cast<int>(deskW / aspect);
-            } else {
-                winH = deskH;
-                winW = static_cast<int>(deskH * aspect);
-            }
-        } else if (g_WindowMode == 5) { // Borderless Fullscreen Stretched (fills screen)
-            winW = deskW;
-            winH = deskH;
-        }
-
-        LONG style = GetWindowLongA(hWnd, GWL_STYLE);
-        style &= ~(WS_HSCROLL | WS_VSCROLL);
+        LONG oldStyle = GetWindowLongA(hWnd, GWL_STYLE);
+        LONG style = oldStyle & ~(WS_HSCROLL | WS_VSCROLL);
 
         if (g_WindowMode == 1 || g_WindowMode == 4 || g_WindowMode == 5) {
             // Borderless / Borderless Fullscreen / Borderless Fullscreen Stretched
@@ -124,7 +132,9 @@ namespace Resolution {
             style |= (WS_CAPTION | WS_MINIMIZEBOX | WS_SYSMENU | WS_MAXIMIZEBOX | WS_THICKFRAME);
         }
 
-        SetWindowLongA(hWnd, GWL_STYLE, style);
+        if (style != oldStyle) {
+            SetWindowLongA(hWnd, GWL_STYLE, style);
+        }
 
         LONG exStyle = GetWindowLongA(hWnd, GWL_EXSTYLE);
         RECT rect = { 0, 0, winW, winH };
@@ -143,6 +153,15 @@ namespace Resolution {
             pWindowRect->top = top;
             pWindowRect->right = left + totalW;
             pWindowRect->bottom = top + totalH;
+        }
+
+        RECT curWinRect = { 0 };
+        if (style == oldStyle && GetWindowRect(hWnd, &curWinRect)) {
+            if (curWinRect.left == left && curWinRect.top == top &&
+                (curWinRect.right - curWinRect.left) == totalW &&
+                (curWinRect.bottom - curWinRect.top) == totalH) {
+                return;
+            }
         }
 
         SetWindowPos(hWnd, HWND_NOTOPMOST, left, top, totalW, totalH, SWP_SHOWWINDOW | SWP_FRAMECHANGED);
@@ -378,7 +397,9 @@ namespace Resolution {
                 if (GetClientRect(hWnd, &cr)) {
                     int curW = cr.right - cr.left;
                     int curH = cr.bottom - cr.top;
-                    if (curW > 0 && curH > 0 && (curW != *outWidth || curH != *outHeight)) {
+                    int expectedW = 0, expectedH = 0;
+                    ComputeWindowSizeForMode(*outWidth, *outHeight, expectedW, expectedH);
+                    if (curW > 0 && curH > 0 && (curW != expectedW || curH != expectedH)) {
                         ApplyWindowStyleAndPosition(hWnd, *outWidth, *outHeight);
                     }
                 }
@@ -404,16 +425,23 @@ namespace Resolution {
             ApplyWindowStyleAndPosition(hWnd, width, height);
         }
 
-        for (auto& cb : g_OnResChangeCallbacks) {
-            cb(width, height);
-        }
+        static int s_LastResetW = 0;
+        static int s_LastResetH = 0;
+        if (width > 0 && height > 0 && (width != s_LastResetW || height != s_LastResetH)) {
+            s_LastResetW = width;
+            s_LastResetH = height;
 
-        // Notify cFEng UI packages that layout needs recalculation:
-        // cFEng::MakeLoadedPackagesDirty (0x00525A00)
-        void** pFEng = reinterpret_cast<void**>(0x0091CADC);
-        if (pFEng && *pFEng) {
-            using MakeLoadedPackagesDirtyFn = void(__thiscall*)(void*, int);
-            reinterpret_cast<MakeLoadedPackagesDirtyFn>(0x00525A00)(*pFEng, 0);
+            for (auto& cb : g_OnResChangeCallbacks) {
+                cb(width, height);
+            }
+
+            // Notify cFEng UI packages that layout needs recalculation:
+            // cFEng::MakeLoadedPackagesDirty (0x00525A00)
+            void** pFEng = reinterpret_cast<void**>(0x0091CADC);
+            if (pFEng && *pFEng) {
+                using MakeLoadedPackagesDirtyFn = void(__thiscall*)(void*, int);
+                reinterpret_cast<MakeLoadedPackagesDirtyFn>(0x00525A00)(*pFEng, 0);
+            }
         }
     }
 
